@@ -1,8 +1,9 @@
+
 {
   "name": "valent-digital",
   "version": "1.0.0",
   "private": true,
-  "description": "VALENT DIGITAL demo customer app",
+  "description": "VALENT DIGITAL customer app",
   "scripts": {
     "start": "vite --host 0.0.0.0",
     "build": "vite build",
@@ -10,7 +11,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
-    "@capacitor/core": "^7.0.0"
+    "@capacitor/core": "^7.0.0",
+    "@supabase/supabase-js": "^2.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
