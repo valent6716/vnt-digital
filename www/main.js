@@ -1,17 +1,23 @@
+
 import "./style.css";
-const products = [
-  { id: 1, category: "Game", name: "MLBB 86 Diamonds", price: 20000, note: "Demo product" },
-  { id: 2, category: "Game", name: "MLBB 172 Diamonds", price: 39000, note: "Demo product" },
-  { id: 3, category: "Game", name: "Free Fire 100 Diamonds", price: 16000, note: "Demo product" },
-  { id: 4, category: "Pulsa", name: "Pulsa Telkomsel 10K", price: 13000, note: "Demo product" },
-  { id: 5, category: "Pulsa", name: "Pulsa Indosat 10K", price: 12000, note: "Demo product" },
-  { id: 6, category: "Data", name: "Paket Data 5 GB", price: 18000, note: "Demo product" }
-];
+import { createClient } from "@supabase/supabase-js";
+
+// ISI DARI SUPABASE PROJECT SETTINGS
+const SUPABASE_URL = "https://zupdtdgqpgntzykrvlzh.supabase.co/rest/v1/";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_BTqS4mt8YEwyoN5dZy8uaw_YNUEcJdp";
+
+const supabase = createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
 
 const rupiah = n => new Intl.NumberFormat("id-ID", {
-  style: "currency", currency: "IDR", maximumFractionDigits: 0
+  style: "currency",
+  currency: "IDR",
+  maximumFractionDigits: 0
 }).format(n);
 
+let products = [];
 let activeCategory = "Semua";
 let orders = [];
 
@@ -25,11 +31,13 @@ document.querySelector("#app").innerHTML = `
     <section class="hero">
       <p class="eyebrow">TOKO DIGITAL ANDA</p>
       <h1>Transaksi digital,<br><span>lebih praktis.</span></h1>
-      <p>Pilih produk dan buat pesanan demo dengan mudah.</p>
+      <p>Katalog terhubung ke database demo.</p>
     </section>
-    <section class="section-head"><h2>Katalog</h2><span>Harga contoh</span></section>
+    <section class="section-head"><h2>Katalog</h2><span>Harga database</span></section>
     <nav class="filters" id="filters"></nav>
-    <section class="products" id="products"></section>
+    <section class="products" id="products">
+      <p class="empty">Menghubungkan katalog...</p>
+    </section>
     <section class="orders-panel">
       <div class="section-head"><h2>Pesanan demo</h2><span id="order-count">0 pesanan</span></div>
       <div id="orders"><p class="empty">Belum ada pesanan.</p></div>
@@ -52,49 +60,130 @@ document.querySelector("#app").innerHTML = `
 
 const filters = ["Semua", "Game", "Pulsa", "Data"];
 const filterEl = document.querySelector("#filters");
-filters.forEach(c => {
-  const b = document.createElement("button");
-  b.textContent = c;
-  b.className = c === activeCategory ? "filter active" : "filter";
-  b.onclick = () => { activeCategory = c; render(); };
-  filterEl.append(b);
+
+filters.forEach(category => {
+  const button = document.createElement("button");
+  button.textContent = category;
+  button.className = category === activeCategory ? "filter active" : "filter";
+  button.onclick = () => {
+    activeCategory = category;
+    render();
+  };
+  filterEl.append(button);
 });
 
-function render() {
-  [...filterEl.children].forEach(b => b.classList.toggle("active", b.textContent === activeCategory));
-  const list = products.filter(p => activeCategory === "Semua" || p.category === activeCategory);
-  document.querySelector("#products").innerHTML = list.map(p => `
-    <article class="product">
-      <div class="product-icon">${p.category === "Game" ? "✦" : p.category === "Pulsa" ? "▣" : "◈"}</div>
-      <div class="product-info"><small>${p.category}</small><b>${p.name}</b><strong>${rupiah(p.price)}</strong></div>
-      <button class="buy" data-id="${p.id}">Pilih</button>
-    </article>`).join("");
-  document.querySelectorAll(".buy").forEach(b => b.onclick = () => openOrder(Number(b.dataset.id)));
+async function loadProducts() {
+  const { data, error } = await supabase
+    .from("products")
+    .select("id,name,category,description,price")
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    document.querySelector("#products").innerHTML =
+      `<p class="empty">Katalog gagal dimuat. Periksa koneksi Supabase dan pengaturan database.</p>`;
+    console.error(error);
+    return;
+  }
+
+  products = data || [];
+  render();
 }
+
+function render() {
+  [...filterEl.children].forEach(button => {
+    button.classList.toggle("active", button.textContent === activeCategory);
+  });
+
+  const list = products.filter(product =>
+    activeCategory === "Semua" || product.category === activeCategory
+  );
+
+  document.querySelector("#products").innerHTML = list.length
+    ? list.map(product => `
+      <article class="product">
+        <div class="product-icon">
+          ${product.category === "Game" ? "✦" : product.category === "Pulsa" ? "▣" : "◈"}
+        </div>
+        <div class="product-info">
+          <small>${product.category}</small>
+          <b>${product.name}</b>
+          <strong>${rupiah(product.price)}</strong>
+        </div>
+        <button class="buy" data-id="${product.id}">Pilih</button>
+      </article>
+    `).join("")
+    : `<p class="empty">Belum ada produk dalam kategori ini.</p>`;
+
+  document.querySelectorAll(".buy").forEach(button => {
+    button.onclick = () => openOrder(button.dataset.id);
+  });
+}
+
 function openOrder(id) {
-  const p = products.find(x => x.id === id);
-  document.querySelector("#selected-name").textContent = p.name;
-  document.querySelector("#selected-price").textContent = rupiah(p.price);
-  document.querySelector("#target-label").firstChild.textContent = p.category === "Game" ? "ID game" : "Nomor HP";
-  document.querySelector("#target").placeholder = p.category === "Game" ? "Masukkan ID game" : "Masukkan nomor HP";
+  const product = products.find(item => String(item.id) === String(id));
+  if (!product) return;
+
+  document.querySelector("#selected-name").textContent = product.name;
+  document.querySelector("#selected-price").textContent = rupiah(product.price);
+
+  document.querySelector("#target-label").firstChild.textContent =
+    product.category === "Game" ? "ID game" : "Nomor HP";
+
+  document.querySelector("#target").placeholder =
+    product.category === "Game" ? "Masukkan ID game" : "Masukkan nomor HP";
+
   document.querySelector("#order-form").dataset.productId = String(id);
   document.querySelector("#order-dialog").showModal();
 }
-document.querySelector("#order-form").addEventListener("submit", e => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const p = products.find(x => x.id === Number(form.dataset.productId));
+
+document.querySelector("#order-form").addEventListener("submit", event => {
+  event.preventDefault();
+
+  const form = event.currentTarget;
+  const product = products.find(
+    item => String(item.id) === form.dataset.productId
+  );
+
   const customer = document.querySelector("#customer").value.trim();
   const target = document.querySelector("#target").value.trim();
-  if (!customer || !target) return;
-  orders.unshift({ code: "VD" + Date.now().toString().slice(-7), name: p.name, price: p.price, customer, target, status: "Menunggu demo" });
+
+  if (!product || !customer || !target) return;
+
+  orders.unshift({
+    code: "VD" + Date.now().toString().slice(-7),
+    name: product.name,
+    price: product.price,
+    customer,
+    target,
+    status: "Menunggu demo"
+  });
+
   document.querySelector("#order-dialog").close();
   form.reset();
   renderOrders();
 });
+
 function renderOrders() {
-  document.querySelector("#order-count").textContent = `${orders.length} pesanan`;
-  document.querySelector("#orders").innerHTML = orders.length ? orders.map(o => `
-    <article class="order"><div><b>${o.name}</b><small>${o.code} · ${o.customer}</small><small>Tujuan: ${o.target}</small></div><div class="order-right"><b>${rupiah(o.price)}</b><small>${o.status}</small></div></article>`).join("") : '<p class="empty">Belum ada pesanan.</p>';
+  document.querySelector("#order-count").textContent =
+    `${orders.length} pesanan`;
+
+  document.querySelector("#orders").innerHTML = orders.length
+    ? orders.map(order => `
+      <article class="order">
+        <div>
+          <b>${order.name}</b>
+          <small>${order.code} · ${order.customer}</small>
+          <small>Tujuan: ${order.target}</small>
+        </div>
+        <div class="order-right">
+          <b>${rupiah(order.price)}</b>
+          <small>${order.status}</small>
+        </div>
+      </article>
+    `).join("")
+    : '<p class="empty">Belum ada pesanan.</p>';
 }
-render();
+
+renderOrders();
+loadProducts();
